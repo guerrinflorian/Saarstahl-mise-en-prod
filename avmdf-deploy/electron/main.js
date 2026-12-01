@@ -2013,7 +2013,6 @@ function compilationPourRenderer(nom) {
     erreurs: resultat.erreurs,
     erreursDetail: resultat.erreursDetail || [],
     diagnostic: resultat.diagnostic || null,
-    deverrouilles: resultat.deverrouilles || 0,
     avertissements: resultat.avertissements,
     duree: resultat.duree,
     commande: resultat.commande,
@@ -2469,9 +2468,6 @@ function handlersWebServices() {
       };
     }
 
-    if (resultat.deverrouilles) {
-      carnet.ecrire('ALERTE', `${nom} : ${resultat.deverrouilles} fichier(s) de obj\\${actuels.webservices.configuration} étaient en lecture seule, déverrouillés avant la compilation`);
-    }
     compilationsWs.set(nom, {
       ws,
       resultat,

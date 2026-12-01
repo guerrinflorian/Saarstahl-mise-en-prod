@@ -1033,9 +1033,8 @@ function DetailWebService({
                             <p>
                               Ce n'est pas votre code. MSBuild écrit ses fichiers de travail dans le dossier${' '}
                               <span class="mono">obj\\${configuration}</span> de chaque projet, et Windows lui en refuse l'accès.
-                              ${compilation.deverrouilles
-                                ? ` L'outil a déjà retiré la lecture seule de ${compilation.deverrouilles} fichier(s), sans succès : ces fichiers appartiennent sans doute à un autre compte Windows, ou sont ouverts par un autre programme.`
-                                : ' Ces fichiers appartiennent sans doute à un autre compte Windows, ou sont ouverts par un autre programme.'}
+                              L'outil envoie normalement ces fichiers dans son dossier temporaire : ce projet fixe sans doute son
+                              propre dossier de travail. Vérifiez vos droits sur le dossier et l'antivirus.
                             </p>
                             <p>
                               Ces dossiers ne contiennent que des fichiers temporaires, recréés à chaque compilation : on peut les
@@ -1070,14 +1069,6 @@ function DetailWebService({
                             </ul>`
                           : null}
                     </div>`}
-
-            ${compilation && compilation.ok && compilation.deverrouilles
-              ? html`<div class="attenue" style="margin-top:6px">
-                  ${compilation.deverrouilles} fichier(s) de <span class="mono">obj\\${configuration}</span> étaient en lecture
-                  seule : l'outil les a déverrouillés avant de compiler. Si ça se reproduit, vérifiez qu'aucun dossier
-                  <span class="mono">obj</span> n'est dans TFS.
-                </div>`
-              : null}
 
             ${compilation && compilation.paquets && compilation.paquets.manquants && compilation.paquets.manquants.length
               ? html`<div class="encart encart-alerte" style="margin-top:8px">

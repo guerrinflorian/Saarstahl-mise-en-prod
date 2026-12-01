@@ -696,8 +696,27 @@ function decoderSortie(tampon) {
   return iconv.decode(tampon, 'cp850');
 }
 
+/**
+ * Fichier importé par tous les projets compilés (bibliothèques comprises) :
+ * il envoie leurs fichiers de travail à côté de lui, dans un dossier par
+ * projet, au lieu de `obj\<configuration>`. Ce dossier peut être refusé en
+ * écriture (droits, propriétaire, antivirus) : la compilation n'en dépend plus.
+ *
+ * Passer IntermediateOutputPath en ligne de commande ne conviendrait pas : la
+ * même valeur vaudrait pour tous les projets, qui se marcheraient dessus.
+ * BaseIntermediateOutputPath n'est pas modifié, NuGet s'en sert.
+ */
+const CIBLES_REDIRECTION = `<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\\v$(MSBuildToolsVersion)\\Custom.Before.Microsoft.Common.targets"
+          Condition="Exists('$(MSBuildExtensionsPath)\\v$(MSBuildToolsVersion)\\Custom.Before.Microsoft.Common.targets')" />
+  <PropertyGroup>
+    <IntermediateOutputPath>$(MSBuildThisFileDirectory)travail\\$(MSBuildProjectName)\\</IntermediateOutputPath>
+  </PropertyGroup>
+</Project>
+`;
+
 /** Arguments de la ligne de commande MSBuild. */
-function argumentsMsbuild({ projet, configuration, dossierSortie }) {
+function argumentsMsbuild({ projet, configuration, dossierSortie, redirection = null }) {
   // La barre finale de OutDir est exigée par MSBuild.
   const outDir = dossierSortie.replace(/[\\/]+$/, '') + path.sep;
   return [
@@ -708,6 +727,7 @@ function argumentsMsbuild({ projet, configuration, dossierSortie }) {
     // bibliothèques référencées : rien n'est écrit dans les bin du poste de
     // développement, qui restent compilés en Debug.
     `/p:OutDir=${outDir}`,
+    ...(redirection ? [`/p:CustomBeforeMicrosoftCommonTargets=${redirection}`] : []),
     // Produit `_PublishedWebsites\<projet>` : le site prêt à copier, avec le
     // Web.config transformé pour la configuration demandée - le même résultat
     // qu'une publication vers un dossier depuis Visual Studio.
@@ -770,10 +790,8 @@ function arreterProcessus(enfant) {
 
 /**
  * Dossiers `obj\<configuration>` du WebService et des projets qu'il
- * référence. `OutDir` envoie le résultat dans le temporaire, mais MSBuild
- * écrit toujours ses fichiers de travail (ressources, caches, liste des
- * fichiers produits) dans le `obj\Release` de chaque projet. Le bin et
- * `obj\Debug` du poste de développement, eux, ne sont jamais touchés.
+ * référence. MSBuild n'y écrit plus depuis `CIBLES_REDIRECTION` ; ils ne
+ * servent qu'au diagnostic, pour un projet qui échapperait à la redirection.
  */
 function dossiersIntermediaires(ws, configuration = 'Release') {
   const projets = [ws.dossierProjet, ...(ws.projetsReferences || [])];
@@ -884,7 +902,6 @@ async function compiler(parametres) {
     versionCompilee: null,
     binLocalModifie: [],
     intermediaires: [],
-    deverrouilles: 0,
     diagnostic: null,
     erreur: null
   };
@@ -899,14 +916,11 @@ async function compiler(parametres) {
   const binLocal = path.join(ws.dossierProjet, 'bin');
   const avant = await empreinteDossier(binLocal);
 
-  // Fichiers intermédiaires en lecture seule : la cause la plus fréquente
-  // d'un « accès refusé » de MSBuild. Ils sont déverrouillés avant de
-  // compiler, sans risque - ils ne servent qu'à MSBuild.
   resultat.intermediaires = dossiersIntermediaires(ws, configuration);
-  const deverrouillage = await deverrouillerIntermediaires(resultat.intermediaires).catch(() => ({ corriges: [] }));
-  resultat.deverrouilles = deverrouillage.corriges.length;
+  const redirection = path.join(dossierTravail, 'redirection.targets');
+  await fsp.writeFile(cheminLong(redirection), CIBLES_REDIRECTION, 'utf8');
 
-  const args = argumentsMsbuild({ projet: ws.projet, configuration, dossierSortie });
+  const args = argumentsMsbuild({ projet: ws.projet, configuration, dossierSortie, redirection });
   resultat.commande = `"${msbuild}" ${args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}`;
 
   const tampon = { reste: Buffer.alloc(0), lot: [] };
